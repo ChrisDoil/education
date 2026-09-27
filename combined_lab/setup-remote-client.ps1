@@ -23,11 +23,11 @@ param(
     # Pre-authorized Tailscale auth key. Generate at
     # https://login.tailscale.com/admin/settings/keys -- see remote_access.md
     # for the recommended settings (expiry, tag, NOT reusable, NOT ephemeral).
-    [string]$AuthKey = 'PASTE-AUTH-KEY-HERE',
+    [string]$AuthKey = 'tskey-auth-kwDaSZvRCP11CNTRL-MPH1kp7AxJUbqBJLiQWfKU1LYrxSUSzf',
 
     # The host's MagicDNS name or 100.x address. Printed by `tailscale ip -4`
     # on the Victus.
-    [string]$HostName = 'PASTE-HOST-NAME-HERE'
+    [string]$HostName = 'dantes.tailae5dfd.ts.net'
 )
 
 $ErrorActionPreference = 'Stop'

@@ -68,6 +68,11 @@ Installs Tailscale and Sunshine, runs `tailscale up --unattended`,
 advertises a `/32` route to the tuner, disables sleep on AC, and prints
 the tailnet address.
 
+**This tailnet (2026-09-27):** the Victus is `dantes`, MagicDNS
+`dantes.tailae5dfd.ts.net`, tailnet IP `100.114.25.83`. That value — not
+the Windows computer name and not the LAN IP `192.168.4.158` — is what
+goes in Moonlight's host field and the client script's `-HostName`.
+
 `--unattended` is the one not to skip: without it the tunnel drops at
 logout, and the host goes unreachable exactly when nobody is there to fix
 it. Enable **MagicDNS** in the admin console so the host has a name.
@@ -146,6 +151,10 @@ Do these in order; 1–3 can pass while the real path is broken.
 1. `tailscale status` on both — online, and the path reported **direct**,
    not via a DERP relay. Relayed works but is bandwidth-limited and will
    stutter at 1080p60. `tailscale ping -c 4 <host>` says which.
+   **If it says "via DERP", check for a commercial VPN before anything
+   else** — see the NordVPN note under Notes and risks. `tailscale
+   netcheck` confirms it: an empty `PortMapping:` line and a *distant*
+   "nearest DERP" both mean something is rewriting your egress.
 2. Moonlight connects and the desktop appears.
 3. **Genuinely away, not just off Wi-Fi.** Goal 1 already insists on this:
    test from the remote machine tethered to a phone on **cellular data**.
@@ -162,6 +171,29 @@ Do these in order; 1–3 can pass while the real path is broken.
 
 ## Notes and risks
 
+- **NordVPN breaks the direct path (found 2026-09-27).** The Victus runs
+  NordLynx, which holds the default route (`10.5.0.2` -> `10.5.0.1`) and
+  egresses at `187.14.93.59` (Datacamp, San Jose). Consequences: `tailscale
+  netcheck` reports **`PortMapping:` empty** — Nord's NAT offers no
+  UPnP/NAT-PMP/PCP — so hole punching fails and Tailscale falls back to a
+  **DERP relay**. Measured `tailscale ping` to the Surface Book: *"via
+  DERP(ord) 121-386ms, direct connection not established."* The giveaway
+  in netcheck is the **Honolulu DERP at 115.7 ms** while sitting in
+  Honolulu; traffic is going Hawaii -> San Jose -> back. Relayed links are
+  bandwidth-limited and will stutter at 1080p60.
+
+  Fix, in order of preference:
+  1. **NordVPN split tunneling** — exclude `tailscaled.exe` and
+     `sunshine.exe` so they use the real ISP path. Keeps the VPN for
+     everything else.
+  2. **Disconnect NordVPN** while streaming.
+  3. Accept the relay for light desktop use only; do not expect smooth TV.
+
+  LAN traffic is unaffected — the tuner at `192.168.5.56` stays reachable
+  with Nord up — so this only hurts the remote path.
+- **Check both ends.** If the viewing machine also runs NordVPN, it has the
+  same problem independently; both ends need a clear path for a direct
+  connection.
 - **eero Secure filtering** already blocked a private LAN address in a
   browser once this month. If Tailscale can't reach its coordination
   server, that filter is the first suspect.
@@ -180,9 +212,15 @@ Do these in order; 1–3 can pass while the real path is broken.
 
 ## Results log
 
-- [~] Phase A — 2026-09-27: Tailscale + Sunshine installed via winget,
-      tuner route advertised. **Awaiting interactive sign-in**
-      (`NeedsLogin`). MagicDNS name not yet known.
+- [x] Phase A — 2026-09-27: Tailscale + Sunshine installed, signed in.
+      Victus is **`dantes` / `dantes.tailae5dfd.ts.net` / `100.114.25.83`**.
+      Tuner route `192.168.5.56/32` advertised **and approved** (it appears
+      under `PrimaryRoutes`). Peer already present: `Doil-SurfaceBook3` /
+      `100.101.111.16`. SunshineService Running, listening on 47984 /
+      47989 / 47990.
+- [ ] **BLOCKER** — path to the peer is **relayed via DERP**, not direct,
+      because NordVPN holds the default route. Fix split tunneling or
+      disconnect it, then re-check with `tailscale ping -c 4 <peer>`.
 - [ ] Phase B — Sunshine configured, NVENC confirmed, password set
 - [ ] Phase C — remote machine joined, paired
 - [ ] Phase D — sleep/power confirmed, unattended confirmed
