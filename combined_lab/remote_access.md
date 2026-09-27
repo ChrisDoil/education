@@ -168,6 +168,33 @@ Do these in order; 1–3 can pass while the real path is broken.
 6. **Confirm nothing was exposed:** no port-forward rules added in the
    eero app, and nothing listening on the home public IP.
 
+## Troubleshooting — black video, everything else fine
+
+If the stream shows the desktop correctly but one video rectangle is
+**black** while the page around it (controls, tabs, sidebar) renders
+normally, that is **not** a Sunshine, network or Tailscale fault, and the
+site has not detected anything. No browser API reports screen capture to
+a web page.
+
+It is hardware DRM. Widevine L1 / PlayReady SL3000 content renders
+through a protected video path, and the GPU refuses to hand those frames
+to any capture API. The OS and GPU enforce it.
+
+| Content | Captures? |
+|---|---|
+| Ordinary YouTube videos | Yes - no DRM |
+| YouTube **Movies & TV** rentals/purchases | Often black - Widevine |
+| Netflix / Disney+ / Prime Video | Commonly black |
+| **HDHomeRun OTA feed** | Yes - ATSC 1.0 carries no DRM |
+
+Fix: disable hardware acceleration in the browser (Chrome/Edge: Settings
+-> System -> "Use graphics acceleration when available"), which forces
+software decode into an ordinary capturable surface. Costs CPU and does
+not defeat every DRM tier, but handles the common case.
+
+Both use cases this lab cares about - ordinary YouTube and the OTA tuner
+- are unaffected.
+
 ## Notes and risks
 
 - **Tailscale starts relayed and upgrades to direct — measure twice.**
