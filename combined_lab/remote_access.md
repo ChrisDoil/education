@@ -171,34 +171,37 @@ Do these in order; 1–3 can pass while the real path is broken.
 ## Notes and risks
 
 - **Tailscale starts relayed and upgrades to direct — measure twice.**
-  A first `tailscale ping` right after sign-in will often report *"via
-  DERP(...), direct connection not established"*. That is the handshake,
-  not the verdict. Send some traffic, wait, and re-measure: on 2026-09-27
-  the same peer went from `via DERP(ord) 121-386ms` to
-  `via 97.85.205.93:41641 in 114-144ms` — direct — with nothing changed.
-  Do not go tuning anything off the first reading.
-- **NordVPN costs latency but does not break the path (measured
-  2026-09-27).** The Victus runs NordLynx holding the default route
-  (`10.5.0.2` -> `10.5.0.1`), egressing at `187.14.93.59` (Datacamp, San
-  Jose). Hole punching still succeeds. The cost is a detour: packets go
-  Honolulu -> San Jose -> peer. With the peer in Swansea, Illinois
-  (`97.85.205.93`, Charter), measured RTT is **114-144 ms**; a direct
-  Hawaii-to-Midwest path would be roughly 90-110 ms, so Nord is costing
-  perhaps 20-40 ms because its exit happens to sit roughly on the way.
-  An exit in, say, Europe would be far worse — re-measure if the exit
-  changes.
+  A `tailscale ping` right after sign-in often reports *"via DERP(...),
+  direct connection not established"*. That is the handshake, not
+  necessarily a fault. Send traffic, wait, re-measure.
+- **Peer path, confirmed good (2026-09-27).** With NordVPN **off**,
+  egress is the real ISP (`72.253.16.87`, Hawaiian Telcom, 'Ewa Gentry)
+  and the path to `Doil-SurfaceBook3` (Swansea, Illinois,
+  `97.85.205.93`, Charter) is **direct at 115-121 ms**, tight and
+  consistent. That is essentially the floor for Hawaii-to-Midwest; there
+  is nothing left to tune.
+- **NordVPN's effect is UNRESOLVED — do not trust either reading here.**
+  The first measurement (Nord up) was relayed: `via DERP(ord) 121-386ms,
+  direct connection not established`. Later measurements were direct. But
+  the VPN was paused *part way through the measurements*, so the two
+  candidate explanations cannot be separated from this data:
+    1. Tailscale simply upgraded to direct after the handshake, and Nord
+       was never the obstacle; or
+    2. Nord was blocking hole punching, and pausing it allowed the
+       upgrade.
+  Circumstantial support for (2): netcheck through Nord reported an empty
+  `PortMapping:` (no UPnP/NAT-PMP/PCP), which makes hole punching harder.
 
-  **For watching TV this barely matters.** Latency affects the feel of
-  mouse and keyboard (noticeable when changing channels), not the
-  smoothness of a passive stream — that depends on bandwidth and jitter.
-  So do not pre-emptively disable the VPN. Stream first; if the picture
-  stutters or Sunshine logs dropped frames, *then* test whether Nord is
-  capping throughput, via **split tunneling** (exclude `tailscaled.exe`
-  and `sunshine.exe`) or by disconnecting it for one comparison run.
+  **Clean test if it ever matters:** reconnect Nord, wait ~60 s, then
+  `tailscale ping -c 10 <peer>` twice a minute apart. If it stays relayed
+  across both, Nord is the cause; if it goes direct, it was the handshake.
+  Change one variable at a time.
 
-  netcheck through Nord reports an empty `PortMapping:` (no
-  UPnP/NAT-PMP/PCP) and a distant "nearest DERP" — both are real, and
-  neither prevented a direct connection here.
+  Not worth running unless the stream is actually poor: latency affects
+  the feel of mouse and keyboard, not the smoothness of a passive video
+  stream, which depends on bandwidth and jitter. If quality does
+  disappoint with Nord on, the lever is **split tunneling** (exclude
+  `tailscaled.exe` and `sunshine.exe`).
 - **Check both ends.** If the viewing machine also runs NordVPN, it has the
   same problem independently; both ends need a clear path for a direct
   connection.
@@ -226,11 +229,10 @@ Do these in order; 1–3 can pass while the real path is broken.
       under `PrimaryRoutes`). Peer already present: `Doil-SurfaceBook3` /
       `100.101.111.16`. SunshineService Running, listening on 47984 /
       47989 / 47990.
-- [x] Path to the peer confirmed **direct** — `via 97.85.205.93:41641`,
-      114-144 ms to Swansea IL. The first measurement said "via DERP";
-      that was the handshake, not a fault. NordVPN is up and costs perhaps
-      20-40 ms but does not break it. No action needed unless the stream
-      actually stutters.
+- [x] Path to the peer confirmed **direct**, `via 97.85.205.93:41641`,
+      **115-121 ms** to Swansea IL, with **NordVPN off** (egress
+      `72.253.16.87`, Hawaiian Telcom). Whether Nord would break it is
+      unresolved — it was paused mid-measurement. See Notes and risks.
 - [ ] Phase B — Sunshine configured, NVENC confirmed, password set
 - [ ] Phase C — remote machine joined, paired
 - [ ] Phase D — sleep/power confirmed, unattended confirmed
