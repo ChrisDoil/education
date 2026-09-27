@@ -170,30 +170,35 @@ Do these in order; 1–3 can pass while the real path is broken.
 
 ## Troubleshooting — black video, everything else fine
 
-If the stream shows the desktop correctly but one video rectangle is
-**black** while the page around it (controls, tabs, sidebar) renders
-normally, that is **not** a Sunshine, network or Tailscale fault, and the
-site has not detected anything. No browser API reports screen capture to
-a web page.
+**Confirmed on this setup, 2026-09-27, and fixed.** Symptom: the stream
+shows the desktop correctly but one video rectangle is **black**, while
+the page around it (controls, tabs, sidebar) renders normally. **Fix that
+worked: turn off browser hardware acceleration** (Chrome/Edge: Settings
+-> System -> "Use graphics acceleration when available", then restart the
+browser).
 
-It is hardware DRM. Widevine L1 / PlayReady SL3000 content renders
-through a protected video path, and the GPU refuses to hand those frames
-to any capture API. The OS and GPU enforce it.
+This is not a Sunshine, network or Tailscale fault, and the site has not
+detected anything — no browser API reports screen capture to a web page.
+Two distinct mechanisms produce it:
+
+1. **Hardware video overlay planes** — the browser decodes video into a
+   separate overlay surface that the GPU composites at scan-out. Desktop
+   Duplication captures the desktop surface, not the overlay, so the
+   video area comes through black. **No DRM is involved and this affects
+   ordinary videos** — it is what happened here with plain YouTube.
+2. **Protected video paths** — Widevine L1 / PlayReady SL3000 content is
+   deliberately withheld from every capture API by the GPU.
 
 | Content | Captures? |
 |---|---|
-| Ordinary YouTube videos | Yes - no DRM |
-| YouTube **Movies & TV** rentals/purchases | Often black - Widevine |
-| Netflix / Disney+ / Prime Video | Commonly black |
-| **HDHomeRun OTA feed** | Yes - ATSC 1.0 carries no DRM |
+| Ordinary YouTube | Went black here via mechanism 1; **fixed** by disabling hardware acceleration |
+| YouTube **Movies & TV**, Netflix, Disney+, Prime | Mechanism 2 as well; disabling acceleration may not be enough |
+| **HDHomeRun OTA feed** | No DRM (ATSC 1.0). If it ever blacks out, suspect mechanism 1 and the same fix |
 
-Fix: disable hardware acceleration in the browser (Chrome/Edge: Settings
--> System -> "Use graphics acceleration when available"), which forces
-software decode into an ordinary capturable surface. Costs CPU and does
-not defeat every DRM tier, but handles the common case.
-
-Both use cases this lab cares about - ordinary YouTube and the OTA tuner
-- are unaffected.
+Cost of the fix: video decode moves to the CPU. On this machine
+(RTX 4070, modern CPU) that is not a problem for 1080p, but it does mean
+the GPU is no longer doing decode — NVENC is still used for *encoding*
+the Sunshine stream, which is the part that matters for quality.
 
 ## Notes and risks
 
