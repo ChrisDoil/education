@@ -169,6 +169,8 @@ Nothing is port-forwarded and nothing is exposed to the public internet.
 | Windows DFIR VM | RDP over Tailscale (tolerates travel latency far better than VNC) |
 | Analysis VM | SSH, plus xrdp for Autopsy and other GUI work |
 | SDR | `rtl_tcp` / SpyServer over Tailscale — see Goal 3 |
+| **Victus desktop** | Sunshine + Moonlight over Tailscale (Windows 11 Home has no RDP server) — see `remote_access.md` |
+| **OTA tuner** | HDHomeRun app over a Tailscale `/32` subnet route to the Flex Duo — see `remote_access.md` Phase E |
 
 Confirm the path works from a phone on cellular data — genuinely "away,"
 not just off Wi-Fi.
