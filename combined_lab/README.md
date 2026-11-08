@@ -39,7 +39,7 @@ whole reason this shape replaced the R720XD design.
 | Node | Hardware | Role | Power state |
 |---|---|---|---|
 | **Hub** | TerraMaster F2-424 (N95, 8GB, 2×8TB) | TrueNAS SCALE: ZFS storage, Tailscale endpoint/subnet router, always-on SDR server, WoL trigger | **Always on** (~15W) |
-| **Forge** | Mini PC (Ryzen 7 7730U, 32GB, 1TB) | Proxmox VE: all forensics VMs | On demand (or just left on, ~15W idle) |
+| **Forge** | GMKtec M5 Ultra (Ryzen 7 7730U, 32GB DDR4, 512GB) | Proxmox VE: all forensics VMs | On demand (or just left on, ~15W idle) |
 
 ```
    Laptop / phone (anywhere)
@@ -140,6 +140,92 @@ Network config:
   Caldera Linux VM live here and nowhere else.
 - Verify isolation the way the module's checkpoint asks: from inside the
   Windows VM, confirm `ping 8.8.8.8` times out and DNS fails.
+
+### Install runbook — Proxmox VE on the GMKtec M5 Ultra
+
+Implements checklist steps 4–5. Hardware facts are in
+`current_hardware.md`. **This wipes the bundled Windows — it is
+irreversible.** Confirm nothing on the drive is wanted first.
+
+**1. BIOS (one time).** Already set on this unit: Auto Power On → Power
+On, Wake on LAN → Enabled, Secure Boot → Disabled, SVM Mode → Enabled.
+Also confirm UEFI boot is on (no legacy/CSM). Set "Erase fTPM NV for
+factory reset" back to Disabled. IOMMU is not needed (no PCI
+passthrough in this design).
+
+**2. Installer USB.** From another machine:
+- Download the current Proxmox VE ISO from proxmox.com and check its
+  SHA256 against the value on the download page.
+- Write it to a USB stick (4GB+) with Rufus in **DD Image mode**,
+  balenaEtcher, or `dd`. The stick is erased.
+
+**3. Boot and install.** Plug in wired keyboard and monitor, power on,
+tap **F7** (boot menu; Del enters setup), choose the USB stick, then
+*Install Proxmox VE (Graphical)*.
+- **Target disk:** the 512GB NVMe. Click *Options* and choose **ext4**
+  (LVM-thin is created for VM disks automatically). Not ZFS: one disk,
+  no mirror, and ZFS would cost RAM that the VM budget needs.
+- **Country/timezone:** United States / Pacific/Honolulu.
+- **Password and email:** a strong root password; the email is for
+  system alerts only.
+- **Network:** pick one of the two 2.5GbE ports as the management NIC.
+  Hostname as an FQDN (e.g. `forge.home.arpa`). Use a **static IP
+  outside the router's DHCP range** on the home LAN (`192.168.5.0/24`
+  assumed — confirm before choosing), with the router as gateway and
+  DNS. The second NIC stays unused; `vmbr1` deliberately has none.
+- Finish, remove the USB stick when prompted, let it reboot.
+
+**4. First login.** Open `https://<forge-ip>:8006` from the LAN, accept
+the self-signed certificate warning, log in as `root` (PAM realm).
+Dismiss the "no valid subscription" notice; the lab does not need one.
+
+**5. Repositories and updates.** In *Node → Updates → Repositories*:
+disable the `pve-enterprise` repository (and the Ceph enterprise one if
+listed), and add the **No-Subscription** repository. Then in *Node →
+Updates* click *Refresh*, then *Upgrade*, and reboot if the kernel
+changed. (Using the GUI works on every Proxmox release; the file format
+for repository lists differs between versions.)
+
+**6. Verify virtualization.** In the node shell:
+```
+grep -c svm /proc/cpuinfo     # expect 16 (one per thread)
+ls -l /dev/kvm                # must exist
+```
+If `/dev/kvm` is missing, SVM Mode did not stick in the BIOS.
+
+**7. Create `vmbr1` (the isolated network).** *Node → System →
+Network → Create → Linux Bridge*: name `vmbr1`, **IPv4/CIDR blank,
+Gateway blank, Bridge ports blank**, then *Apply Configuration*. Verify
+in the shell:
+```
+bridge link | grep vmbr1      # expect no output: no port is attached
+ip addr show vmbr1            # expect no inet address
+```
+No port and no host address means VMs on `vmbr1` cannot reach the LAN,
+the internet, or the Proxmox host itself. The in-guest ping/DNS test in
+the checklist (step 7) remains the real proof.
+
+**8. Wake-on-LAN readiness.** Find the management NIC and its MAC:
+```
+ip -br link                   # note the NIC name and MAC address
+ethtool <nic> | grep Wake-on  # want "Wake-on: g"
+```
+If it shows `d`, enable it persistently by adding
+`post-up /usr/sbin/ethtool -s <nic> wol g` under that NIC's stanza in
+`/etc/network/interfaces`, then reboot. Record the MAC; the Hub's
+`wakeonlan <MAC>` trigger needs it. Test by shutting Forge down fully
+and waking it from another LAN machine.
+
+**9. Disk sizing plan (512GB).** VM disks are thin-provisioned on the
+default `local-lvm`. Starting budget: Windows Server 2022 ~80GB, Caldera
+~40GB, analysis VM ~100GB — about 220GB, leaving room for snapshots.
+Memory dumps and bulky evidence live on the Hub, not here. Check *Node
+→ Disks → LVM-Thin* occasionally; thin pools misbehave when full.
+
+**Done when:** the web UI loads from the LAN, `/dev/kvm` exists,
+`vmbr1` has no port or address, and Forge wakes from a powered-off
+state via WoL. Record the IP, MAC and Proxmox version in
+`current_hardware.md`.
 
 ### Resource budget
 

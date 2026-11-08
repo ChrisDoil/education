@@ -138,7 +138,31 @@ Check **KHON (RF 8)** first; every other major has enough margin to be
 indifferent to orientation. A pattern of *strong* channels failing while
 weak ones pass is the overload signature, not a weak-signal one.
 
-## Forge — Dell R720XD (owned, parked — see README "Parked hardware")
+## Forge — GMKtec NucBox M5 Ultra (in hand, Proxmox not yet installed)
+
+Values read from the machine's BIOS on 2026-11-07:
+
+| Item | Value | Matches plan? |
+|---|---|---|
+| CPU | AMD Ryzen 7 7730U (8c/16t) | Yes |
+| RAM | 32768 MB **DDR4** | Yes — DDR4 means socketed SO-DIMM, not soldered LPDDR4X |
+| Drive | "AirDisk" **512GB** SSD, **NVMe** (listed under the BIOS NVMe information) | Bus yes; **size no** — plan assumed 1TB |
+| Second M.2 slot | "M2 SSD1", **empty**, listed under the BIOS NVMe information (so probably NVMe-capable; not tested) | Optional expansion |
+| BIOS | M5 Ultra 1.06, 2026-05-09 | n/a |
+
+Open items before installing Proxmox:
+
+- ~~Verify the drive's bus~~ — NVMe, confirmed from the BIOS.
+- Second M.2 slot is empty. Confirm it takes NVMe only if you decide to
+  add a second drive.
+- BIOS settings to set: SVM Mode enabled, IOMMU enabled, Secure Boot
+  disabled, Wake on LAN enabled, AC power recovery on.
+- Check GMKtec's site for a BIOS newer than 1.06.
+
+512GB is enough for the three-VM budget because backups go to the Hub
+via `vzdump`. Watch free space if memory dumps and snapshots accumulate.
+
+## Forge (shelved) — Dell R720XD (owned, parked — see README "Parked hardware")
 
 TBF Item ID: 98978.
 This item has been Tested for Key Functions, Ready for Resale.
