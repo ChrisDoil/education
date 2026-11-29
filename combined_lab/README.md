@@ -199,11 +199,25 @@ Gateway blank, Bridge ports blank**, then *Apply Configuration*. Verify
 in the shell:
 ```
 bridge link | grep vmbr1      # expect no output: no port is attached
-ip addr show vmbr1            # expect no inet address
+ip -br link show type bridge  # vmbr1 is listed (state UNKNOWN is fine)
+ip addr show vmbr1            # an fe80:: inet6 line appears by default
 ```
-No port and no host address means VMs on `vmbr1` cannot reach the LAN,
-the internet, or the Proxmox host itself. The in-guest ping/DNS test in
-the checklist (step 7) remains the real proof.
+Blank addresses in the GUI still leave the host with an IPv6 link-local
+address on `vmbr1`, which VMs on that bridge could use to reach the
+host. Disable it by adding this indented line to the `vmbr1` stanza in
+`/etc/network/interfaces`, after `bridge-fd 0`:
+```
+	post-up echo 1 > /proc/sys/net/ipv6/conf/vmbr1/disable_ipv6
+```
+Then apply and check:
+```
+ifreload -a
+ip addr show vmbr1            # expect no inet and no inet6 lines
+```
+Check again after the next reboot and after any network change made in
+the GUI. With no port and no host address, VMs on `vmbr1` have no path
+to the LAN, the internet, or the Proxmox host itself. The in-guest
+ping/DNS test in the checklist (step 7) remains the real proof.
 
 **8. Wake-on-LAN readiness.** Find the management NIC and its MAC:
 ```

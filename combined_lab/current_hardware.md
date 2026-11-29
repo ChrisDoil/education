@@ -138,7 +138,7 @@ Check **KHON (RF 8)** first; every other major has enough margin to be
 indifferent to orientation. A pattern of *strong* channels failing while
 weak ones pass is the overload signature, not a weak-signal one.
 
-## Forge — GMKtec NucBox M5 Ultra (in hand, Proxmox not yet installed)
+## Forge — GMKtec NucBox M5 Ultra (Proxmox installed)
 
 Values read from the machine's BIOS on 2026-11-07:
 
@@ -150,13 +150,42 @@ Values read from the machine's BIOS on 2026-11-07:
 | Second M.2 slot | "M2 SSD1", **empty**, listed under the BIOS NVMe information (so probably NVMe-capable; not tested) | Optional expansion |
 | BIOS | M5 Ultra 1.06, 2026-05-09 | n/a |
 
-Open items before installing Proxmox:
+### Network (as of 2026-11-29)
 
-- ~~Verify the drive's bus~~ — NVMe, confirmed from the BIOS.
+| Item | Value |
+|---|---|
+| Management IP | `192.168.7.2/22`, static, on `vmbr0` |
+| Gateway / DNS | `192.168.4.1` |
+| Management NIC | `nic0`, MAC `84:47:09:90:3e:09` |
+| Location | Hallway, headless, moved there to cable to the router via a TP-Link TL-SG105 switch (1 Gbps) |
+
+### Verification results
+
+| Check | Result |
+|---|---|
+| `/dev/kvm` exists | Pass |
+| `vmbr0` config (IP, gateway, `nic0` as bridge port) | Pass |
+| `Wake-on: g` after reboot | Pass. Was `d`; fixed in `/etc/network/interfaces` |
+| **Wake-on-LAN from powered off** | **Tested, pass (2026-11-29).** After `poweroff`, a magic packet from the Windows PC (Wi-Fi) got a ping reply in 24 s; SSH port open |
+| SSH (22) and web UI (8006) ports reachable from the LAN | Pass (2026-11-29) |
+| `vmbr1` has no physical port | Pass (2026-11-29), 0 ports attached |
+| `vmbr1` has no IPv4 or IPv6 address | Pass (2026-11-29) after disabling IPv6 on the bridge; **not yet rechecked after a reboot** |
+| Auto power-on after power loss | **Unconfirmed.** `uptime` showed "up 0 min", which doesn't show it started unaided |
+
+NordVPN on the Windows PC had been routing `192.168.7.2` into the VPN
+tunnel; if Forge is unreachable from that PC, check LAN access in the VPN.
+
+Open items:
+
+- Retest auto power-on: restore power, wait 5 minutes without pressing
+  the button, then check `uptime`.
+- Test Wake-on-LAN after a power cut followed by a shutdown, and from the
+  Hub once it is running.
+- Update repositories and packages; record the Proxmox version.
+- Recheck `vmbr1` has no address after the next reboot, and run the
+  in-guest ping/DNS isolation test once the Windows VM exists.
 - Second M.2 slot is empty. Confirm it takes NVMe only if you decide to
   add a second drive.
-- BIOS settings to set: SVM Mode enabled, IOMMU enabled, Secure Boot
-  disabled, Wake on LAN enabled, AC power recovery on.
 - Check GMKtec's site for a BIOS newer than 1.06.
 
 512GB is enough for the three-VM budget because backups go to the Hub
