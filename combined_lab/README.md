@@ -15,6 +15,76 @@ See `current_hardware.md` for the hardware this plan is built around.
 > current plan restores a two-node split using a low-power mini PC as
 > the hypervisor. Everything below is current.
 
+## Status — resume here (as of 2026-11-29)
+
+**Where it stands.** Forge is built and the analysis VM is done through
+its toolchain. Build-checklist steps 4, 5 and most of 6 are complete;
+**step 7 (Windows DFIR VM + Caldera VM) is next.** OTA (step 10) is
+tracked separately in `ota_bringup.md`.
+
+| Step | State |
+|---|---|
+| 1–3 Hub: TrueNAS, Tailscale, SDR container | **Not re-checked on 2026-11-29** — confirm before relying on them |
+| 4 Proxmox on Forge | **Done.** PVE 9.3.1, `192.168.7.2/22`, web UI on `:8006`, no-subscription repo enabled, enterprise repos disabled |
+| 5 `vmbr1` + WoL | **`vmbr1` done** (`bridge-ports none`, IPv6 disabled on it). NIC reports `Wake-on: g`; **waking it from the Hub is untested** |
+| 6 Analysis VM | **Done except the NFS mount** — see below |
+| 7 Windows + Caldera VMs | **Not started.** Neither the Windows Server 2022 eval ISO nor `virtio-win.iso` is on Forge yet |
+| 8 Golden snapshots + `vzdump` to Hub | Analysis VM snapshotted; no backup storage configured |
+| 9 Evidence-out rehearsal | Not started |
+
+**Analysis VM as built** (VMID 100, `analysis`, `192.168.4.37`, MAC
+`BC:24:11:DF:D6:D3`): Ubuntu Server 24.04.5, 6 cores (`host`), 12 GB,
+150 GB thin disk on `local-lvm`, `vmbr0`, guest agent on. Installed and
+smoke-tested: `adb`, libimobiledevice, `sqlitebrowser`, `hexyl`, MVT
+(`mvt-ios` / `mvt-android`), Volatility3 (`vol`), ALEAPP and iLEAPP in
+`~/tools/` (each with its own `.venv`), Claude Code, XFCE + xrdp, and
+Autopsy 4.22.1 (snap; launched successfully). This repo is cloned at
+`~/education` using the `~/.ssh/to_github` key. Snapshots:
+`base-install` → `toolchain`.
+
+**Still open on the analysis VM:**
+
+- **NFS mount of `forensic-images/`** — `nfs-common` is installed but
+  there is no `fstab` entry; blocked on the Hub export existing.
+- **The clone is on `main`**, which lags `ota-tv-integration`. Switch
+  branches there (or merge) so Claude on the VM reads the current plan.
+- **Confirm the DHCP reservation** for the MAC above so `192.168.4.37`
+  doesn't move.
+- Phone USB passthrough and the `adb devices` / `ideviceinfo` smoke test
+  (`forensics/mobile/00-lab-setup-and-tools` lab 1) — pass the phone by
+  **port**, not vendor/device ID.
+
+**As-built differences from the plan below:**
+
+- **Forge's drive is a 512 GB NVMe, not 1 TB.** `local-lvm` is ~349 GiB.
+  The three planned disks (150 + 100 + 40 GB) fit only because they are
+  thin-provisioned; watch `local-lvm` usage, keep snapshots pruned, and
+  don't park RAM dumps or evidence images on Forge — those go to the Hub.
+- **About 28 GB of the 32 GB is usable** (the rest is reserved for the
+  integrated GPU), so the "4 GB headroom" line in the resource budget is
+  effectively gone. All three VMs still fit at 12 + 8 + 4 GB.
+- **Not on the analysis VM:** Magnet ACQUIRE (Windows-only), checkra1n
+  (deferred to mobile module 03, bare metal), ImHex (not in 24.04's
+  repos). Autopsy's built-in LEAPP ingest doesn't work on Linux — use
+  the standalone ALEAPP/iLEAPP.
+
+**Next session, in order:**
+
+1. Upload the Windows Server 2022 eval ISO to Forge's `local` storage and
+   download `virtio-win.iso`
+   (`https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso`).
+   The Ubuntu ISO is already there for the Caldera VM.
+2. Build the Caldera VM (Ubuntu, 2 cores, 4 GB, 40 GB) and the Windows
+   VM (4 cores, 8 GB, 100 GB; q35 + OVMF, VirtIO SCSI single, ballooning
+   off, load `vioscsi\2k22\amd64` during setup, then run
+   `virtio-win-guest-tools.exe`).
+3. Install tooling on both while they are on `vmbr0`, then move both to
+   `vmbr1` with static addresses (`vmbr1` has no DHCP), verify isolation,
+   check in a Sandcat agent, and take the golden snapshots.
+
+From the laptop's WSL, `ssh forge` and `ssh analysis` are configured in
+`~/.ssh/config`.
+
 ## Design goals
 
 1. **Reachable from anywhere.** Analysis has to work from a laptop while
