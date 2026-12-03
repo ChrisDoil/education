@@ -207,12 +207,11 @@ Checked 2026-12-02, read-only, from Forge through the QEMU guest agent.
 | Address reservation | `192.168.4.37` permanently leased to this VM (2026-12-02) |
 | Claude Code login | Signed in with a claude.ai account (2026-12-02) |
 | Tools found | Claude Code 2.1.332, Volatility, MVT, ALEAPP, iLEAPP, adb, Autopsy |
-| Repository | `~/education`, on `main` at `f533369` |
+| Repository | `~/education`, on `ota-tv-integration` (switched 2026-12-02) |
 | Snapshots | `base-install`, `toolchain` (both 2026-11-29) |
 
 Open items (build checklist step 6):
 
-- Switch the repository clone to the current working branch.
 - Mount `forensic-images/` read-only over NFS, once the Hub provides it.
 - Install Tailscale for access while away.
 - Add an SSH key from each other machine that needs access.
