@@ -203,20 +203,19 @@ Checked 2026-12-02, read-only, from Forge through the QEMU guest agent.
 | User | `dante` |
 | Services | `ssh`, `xrdp`, `qemu-guest-agent` active |
 | SSH host key (ED25519) | `SHA256:I09sUTsClz5bUi7jjctbjb6IxKOi3EsFEYnaoO3P44E` |
-| SSH access | Authorized key is labelled `analysis`; its private half is not on the WSL machine used for this check. Password authentication is enabled |
+| SSH access | `~/.ssh/id_ed25519_analysis` on the WSL machine works (2026-12-02). Password authentication was enabled when checked |
+| Address reservation | `192.168.4.37` permanently leased to this VM (2026-12-02) |
+| Claude Code login | Signed in with a claude.ai account (2026-12-02) |
 | Tools found | Claude Code 2.1.332, Volatility, MVT, ALEAPP, iLEAPP, adb, Autopsy |
 | Repository | `~/education`, on `main` at `f533369` |
 | Snapshots | `base-install`, `toolchain` (both 2026-11-29) |
 
 Open items (build checklist step 6):
 
-- Sign in to Claude Code (no saved credentials file found).
 - Switch the repository clone to the current working branch.
 - Mount `forensic-images/` read-only over NFS, once the Hub provides it.
 - Install Tailscale for access while away.
-- Reserve `192.168.4.37` in the eero app; the address appears to be
-  DHCP-assigned.
-- Add an SSH key from each machine that needs access.
+- Add an SSH key from each other machine that needs access.
 
 ## Forge (shelved) — Dell R720XD (owned, parked — see README "Parked hardware")
 
