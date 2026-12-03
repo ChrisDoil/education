@@ -191,6 +191,33 @@ Open items:
 512GB is enough for the three-VM budget because backups go to the Hub
 via `vzdump`. Watch free space if memory dumps and snapshots accumulate.
 
+## Analysis VM (Forge VM 100, `analysis`)
+
+Checked 2026-12-02, read-only, from Forge through the QEMU guest agent.
+
+| Item | Value |
+|---|---|
+| OS | Ubuntu 24.04.5 LTS |
+| Resources | 6 vCPU, 12 GB RAM, 150 GB disk (126 GB free on `/`) |
+| Network | `vmbr0`, `192.168.4.37/22`, MAC `BC:24:11:DF:D6:D3` |
+| User | `dante` |
+| Services | `ssh`, `xrdp`, `qemu-guest-agent` active |
+| SSH host key (ED25519) | `SHA256:I09sUTsClz5bUi7jjctbjb6IxKOi3EsFEYnaoO3P44E` |
+| SSH access | Authorized key is labelled `analysis`; its private half is not on the WSL machine used for this check. Password authentication is enabled |
+| Tools found | Claude Code 2.1.332, Volatility, MVT, ALEAPP, iLEAPP, adb, Autopsy |
+| Repository | `~/education`, on `main` at `f533369` |
+| Snapshots | `base-install`, `toolchain` (both 2026-11-29) |
+
+Open items (build checklist step 6):
+
+- Sign in to Claude Code (no saved credentials file found).
+- Switch the repository clone to the current working branch.
+- Mount `forensic-images/` read-only over NFS, once the Hub provides it.
+- Install Tailscale for access while away.
+- Reserve `192.168.4.37` in the eero app; the address appears to be
+  DHCP-assigned.
+- Add an SSH key from each machine that needs access.
+
 ## Forge (shelved) — Dell R720XD (owned, parked — see README "Parked hardware")
 
 TBF Item ID: 98978.
