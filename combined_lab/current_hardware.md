@@ -138,7 +138,85 @@ Check **KHON (RF 8)** first; every other major has enough margin to be
 indifferent to orientation. A pattern of *strong* channels failing while
 weak ones pass is the overload signature, not a weak-signal one.
 
-## Forge — Dell R720XD (owned, parked — see README "Parked hardware")
+## Forge — GMKtec NucBox M5 Ultra (Proxmox installed)
+
+Values read from the machine's BIOS on 2026-11-07:
+
+| Item | Value | Matches plan? |
+|---|---|---|
+| CPU | AMD Ryzen 7 7730U (8c/16t) | Yes |
+| RAM | 32768 MB **DDR4** | Yes — DDR4 means socketed SO-DIMM, not soldered LPDDR4X |
+| Drive | "AirDisk" **512GB** SSD, **NVMe** (listed under the BIOS NVMe information) | Bus yes; **size no** — plan assumed 1TB |
+| Second M.2 slot | "M2 SSD1", **empty**, listed under the BIOS NVMe information (so probably NVMe-capable; not tested) | Optional expansion |
+| BIOS | M5 Ultra 1.06, 2026-05-09 | n/a |
+
+### Network (as of 2026-11-29)
+
+| Item | Value |
+|---|---|
+| Management IP | `192.168.7.2/22`, static, on `vmbr0` |
+| Gateway / DNS | `192.168.4.1` |
+| Management NIC | `nic0`, MAC `84:47:09:90:3e:09` |
+| Location | Hallway, headless, moved there to cable to the router via a TP-Link TL-SG105 switch (1 Gbps) |
+
+### Verification results
+
+| Check | Result |
+|---|---|
+| `/dev/kvm` exists | Pass |
+| `vmbr0` config (IP, gateway, `nic0` as bridge port) | Pass |
+| `Wake-on: g` after reboot | Pass. Was `d`; fixed in `/etc/network/interfaces` |
+| **Wake-on-LAN from powered off** | **Tested, pass (2026-11-29).** After `poweroff`, a magic packet from the Windows PC (Wi-Fi) got a ping reply in 24 s; SSH port open |
+| SSH (22) and web UI (8006) ports reachable from the LAN | Pass (2026-11-29) |
+| `vmbr1` has no physical port | Pass (2026-11-29), 0 ports attached |
+| `vmbr1` has no IPv4 or IPv6 address | Pass (2026-11-29) after disabling IPv6 on the bridge; **not yet rechecked after a reboot** |
+| Auto power-on after power loss | **Unconfirmed.** `uptime` showed "up 0 min", which doesn't show it started unaided |
+
+NordVPN on the Windows PC had been routing `192.168.7.2` into the VPN
+tunnel; if Forge is unreachable from that PC, check LAN access in the VPN.
+
+Open items:
+
+- Retest auto power-on: restore power, wait 5 minutes without pressing
+  the button, then check `uptime`.
+- Test Wake-on-LAN after a power cut followed by a shutdown, and from the
+  Hub once it is running.
+- Update repositories and packages; record the Proxmox version.
+- Recheck `vmbr1` has no address after the next reboot, and run the
+  in-guest ping/DNS isolation test once the Windows VM exists.
+- Second M.2 slot is empty. Confirm it takes NVMe only if you decide to
+  add a second drive.
+- Check GMKtec's site for a BIOS newer than 1.06.
+
+512GB is enough for the three-VM budget because backups go to the Hub
+via `vzdump`. Watch free space if memory dumps and snapshots accumulate.
+
+## Analysis VM (Forge VM 100, `analysis`)
+
+Checked 2026-12-02, read-only, from Forge through the QEMU guest agent.
+
+| Item | Value |
+|---|---|
+| OS | Ubuntu 24.04.5 LTS |
+| Resources | 6 vCPU, 12 GB RAM, 150 GB disk (126 GB free on `/`) |
+| Network | `vmbr0`, `192.168.4.37/22`, MAC `BC:24:11:DF:D6:D3` |
+| User | `dante` |
+| Services | `ssh`, `xrdp`, `qemu-guest-agent` active |
+| SSH host key (ED25519) | `SHA256:I09sUTsClz5bUi7jjctbjb6IxKOi3EsFEYnaoO3P44E` |
+| SSH access | `~/.ssh/id_ed25519_analysis` on the WSL machine works (2026-12-02). Password authentication was enabled when checked |
+| Address reservation | `192.168.4.37` permanently leased to this VM (2026-12-02) |
+| Claude Code login | Signed in with a claude.ai account (2026-12-02) |
+| Tools found | Claude Code 2.1.332, Volatility, MVT, ALEAPP, iLEAPP, adb, Autopsy |
+| Repository | `~/education`, on `ota-tv-integration` (switched 2026-12-02) |
+| Snapshots | `base-install`, `toolchain` (both 2026-11-29) |
+
+Open items (build checklist step 6):
+
+- Mount `forensic-images/` read-only over NFS, once the Hub provides it.
+- Install Tailscale for access while away.
+- Add an SSH key from each other machine that needs access.
+
+## Forge (shelved) — Dell R720XD (owned, parked — see README "Parked hardware")
 
 TBF Item ID: 98978.
 This item has been Tested for Key Functions, Ready for Resale.

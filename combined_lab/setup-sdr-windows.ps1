@@ -1,4 +1,4 @@
-# setup-sdr-windows.ps1 — Windows side of the SDR toolchain: forward the
+# setup-sdr-windows.ps1 -- Windows side of the SDR toolchain: forward the
 # RTL-SDR dongle into WSL2 with usbipd-win. Nothing else is needed on Windows;
 # SDR++ and the rtl tools run inside WSL (see setup-sdr-wsl.sh).
 #
@@ -7,11 +7,11 @@
 #   .\setup-sdr-windows.ps1
 #
 # Safe to re-run. Binding is one-time per machine; attaching must be repeated
-# every time the dongle is replugged or WSL restarts — the script ends by
+# every time the dongle is replugged or WSL restarts -- the script ends by
 # offering --auto-attach for that.
 
 $ErrorActionPreference = 'Stop'
-$hwid = '0bda:2838'   # Realtek RTL2838 — the RTL-SDR Blog V3
+$hwid = '0bda:2838'   # Realtek RTL2838 -- the RTL-SDR Blog V3
 
 $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()
            ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -26,7 +26,7 @@ if (Get-Command usbipd -ErrorAction SilentlyContinue) {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
                 [Environment]::GetEnvironmentVariable('Path', 'User')
     if (-not (Get-Command usbipd -ErrorAction SilentlyContinue)) {
-        throw 'usbipd installed but not on PATH yet — open a new admin PowerShell and re-run.'
+        throw 'usbipd installed but not on PATH yet -- open a new admin PowerShell and re-run.'
     }
 }
 

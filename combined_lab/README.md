@@ -65,10 +65,10 @@ console is the only way in.
 
 - **NFS mount of `forensic-images/`** — `nfs-common` is installed but
   there is no `fstab` entry; blocked on the Hub export existing.
-- **The clone is on `main`**, which lags `ota-tv-integration`. Switch
-  branches there (or merge) so Claude on the VM reads the current plan.
-- **Confirm the DHCP reservation** for the MAC above so `192.168.4.37`
-  doesn't move.
+- ~~The clone is on `main`~~ — switched to `ota-tv-integration` on
+  2026-12-02; `git pull` there to pick up this status.
+- ~~Confirm the DHCP reservation~~ — `192.168.4.37` permanently leased
+  2026-12-02 (see `current_hardware.md`).
 - Phone USB passthrough and the `adb devices` / `ideviceinfo` smoke test
   (`forensics/mobile/00-lab-setup-and-tools` lab 1) — pass the phone by
   **port**, not vendor/device ID.
@@ -131,7 +131,7 @@ whole reason this shape replaced the R720XD design.
 | Node | Hardware | Role | Power state |
 |---|---|---|---|
 | **Hub** | TerraMaster F2-424 (N95, 8GB, 2×8TB) | TrueNAS SCALE: ZFS storage, Tailscale endpoint/subnet router, always-on SDR server, WoL trigger | **Always on** (~15W) |
-| **Forge** | Mini PC (Ryzen 7 7730U, 32GB, 1TB) | Proxmox VE: all forensics VMs | On demand (or just left on, ~15W idle) |
+| **Forge** | GMKtec M5 Ultra (Ryzen 7 7730U, 32GB DDR4, 512GB) | Proxmox VE: all forensics VMs | On demand (or just left on, ~15W idle) |
 
 ```
    Laptop / phone (anywhere)
@@ -233,6 +233,106 @@ Network config:
 - Verify isolation the way the module's checkpoint asks: from inside the
   Windows VM, confirm `ping 8.8.8.8` times out and DNS fails.
 
+### Install runbook — Proxmox VE on the GMKtec M5 Ultra
+
+Implements checklist steps 4–5. Hardware facts are in
+`current_hardware.md`. **This wipes the bundled Windows — it is
+irreversible.** Confirm nothing on the drive is wanted first.
+
+**1. BIOS (one time).** Already set on this unit: Auto Power On → Power
+On, Wake on LAN → Enabled, Secure Boot → Disabled, SVM Mode → Enabled.
+Also confirm UEFI boot is on (no legacy/CSM). Set "Erase fTPM NV for
+factory reset" back to Disabled. IOMMU is not needed (no PCI
+passthrough in this design).
+
+**2. Installer USB.** From another machine:
+- Download the current Proxmox VE ISO from proxmox.com and check its
+  SHA256 against the value on the download page.
+- Write it to a USB stick (4GB+) with Rufus in **DD Image mode**,
+  balenaEtcher, or `dd`. The stick is erased.
+
+**3. Boot and install.** Plug in wired keyboard and monitor, power on,
+tap **F7** (boot menu; Del enters setup), choose the USB stick, then
+*Install Proxmox VE (Graphical)*.
+- **Target disk:** the 512GB NVMe. Click *Options* and choose **ext4**
+  (LVM-thin is created for VM disks automatically). Not ZFS: one disk,
+  no mirror, and ZFS would cost RAM that the VM budget needs.
+- **Country/timezone:** United States / Pacific/Honolulu.
+- **Password and email:** a strong root password; the email is for
+  system alerts only.
+- **Network:** pick one of the two 2.5GbE ports as the management NIC.
+  Hostname as an FQDN (e.g. `forge.home.arpa`). Use a **static IP
+  outside the router's DHCP range** on the home LAN (`192.168.5.0/24`
+  assumed — confirm before choosing), with the router as gateway and
+  DNS. The second NIC stays unused; `vmbr1` deliberately has none.
+- Finish, remove the USB stick when prompted, let it reboot.
+
+**4. First login.** Open `https://<forge-ip>:8006` from the LAN, accept
+the self-signed certificate warning, log in as `root` (PAM realm).
+Dismiss the "no valid subscription" notice; the lab does not need one.
+
+**5. Repositories and updates.** In *Node → Updates → Repositories*:
+disable the `pve-enterprise` repository (and the Ceph enterprise one if
+listed), and add the **No-Subscription** repository. Then in *Node →
+Updates* click *Refresh*, then *Upgrade*, and reboot if the kernel
+changed. (Using the GUI works on every Proxmox release; the file format
+for repository lists differs between versions.)
+
+**6. Verify virtualization.** In the node shell:
+```
+grep -c svm /proc/cpuinfo     # expect 16 (one per thread)
+ls -l /dev/kvm                # must exist
+```
+If `/dev/kvm` is missing, SVM Mode did not stick in the BIOS.
+
+**7. Create `vmbr1` (the isolated network).** *Node → System →
+Network → Create → Linux Bridge*: name `vmbr1`, **IPv4/CIDR blank,
+Gateway blank, Bridge ports blank**, then *Apply Configuration*. Verify
+in the shell:
+```
+bridge link | grep vmbr1      # expect no output: no port is attached
+ip -br link show type bridge  # vmbr1 is listed (state UNKNOWN is fine)
+ip addr show vmbr1            # an fe80:: inet6 line appears by default
+```
+Blank addresses in the GUI still leave the host with an IPv6 link-local
+address on `vmbr1`, which VMs on that bridge could use to reach the
+host. Disable it by adding this indented line to the `vmbr1` stanza in
+`/etc/network/interfaces`, after `bridge-fd 0`:
+```
+	post-up echo 1 > /proc/sys/net/ipv6/conf/vmbr1/disable_ipv6
+```
+Then apply and check:
+```
+ifreload -a
+ip addr show vmbr1            # expect no inet and no inet6 lines
+```
+Check again after the next reboot and after any network change made in
+the GUI. With no port and no host address, VMs on `vmbr1` have no path
+to the LAN, the internet, or the Proxmox host itself. The in-guest
+ping/DNS test in the checklist (step 7) remains the real proof.
+
+**8. Wake-on-LAN readiness.** Find the management NIC and its MAC:
+```
+ip -br link                   # note the NIC name and MAC address
+ethtool <nic> | grep Wake-on  # want "Wake-on: g"
+```
+If it shows `d`, enable it persistently by adding
+`post-up /usr/sbin/ethtool -s <nic> wol g` under that NIC's stanza in
+`/etc/network/interfaces`, then reboot. Record the MAC; the Hub's
+`wakeonlan <MAC>` trigger needs it. Test by shutting Forge down fully
+and waking it from another LAN machine.
+
+**9. Disk sizing plan (512GB).** VM disks are thin-provisioned on the
+default `local-lvm`. Starting budget: Windows Server 2022 ~80GB, Caldera
+~40GB, analysis VM ~100GB — about 220GB, leaving room for snapshots.
+Memory dumps and bulky evidence live on the Hub, not here. Check *Node
+→ Disks → LVM-Thin* occasionally; thin pools misbehave when full.
+
+**Done when:** the web UI loads from the LAN, `/dev/kvm` exists,
+`vmbr1` has no port or address, and Forge wakes from a powered-off
+state via WoL. Record the IP, MAC and Proxmox version in
+`current_hardware.md`.
+
 ### Resource budget
 
 | Guest | RAM | vCPU |
@@ -261,6 +361,8 @@ Nothing is port-forwarded and nothing is exposed to the public internet.
 | Windows DFIR VM | RDP over Tailscale (tolerates travel latency far better than VNC) |
 | Analysis VM | SSH, plus xrdp for Autopsy and other GUI work |
 | SDR | `rtl_tcp` / SpyServer over Tailscale — see Goal 3 |
+| **Victus desktop** | Sunshine + Moonlight over Tailscale (Windows 11 Home has no RDP server) — see `remote_access.md` |
+| **OTA tuner** | HDHomeRun app over a Tailscale `/32` subnet route to the Flex Duo — see `remote_access.md` Phase E |
 
 Confirm the path works from a phone on cellular data — genuinely "away,"
 not just off Wi-Fi.
