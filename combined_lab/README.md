@@ -15,11 +15,11 @@ See `current_hardware.md` for the hardware this plan is built around.
 > current plan restores a two-node split using a low-power mini PC as
 > the hypervisor. Everything below is current.
 
-## Status — resume here (as of 2026-11-29)
+## Status — resume here (as of 2026-12-10)
 
 **Where it stands.** Forge is built and the analysis VM is done through
-its toolchain. Build-checklist steps 4, 5 and most of 6 are complete;
-**step 7 (Windows DFIR VM + Caldera VM) is next.** OTA (step 10) is
+its toolchain. Build-checklist steps 4, 5 and most of 6 are complete,
+and the Caldera half of step 7 is built; **the Windows DFIR VM is next.** OTA (step 10) is
 tracked separately in `ota_bringup.md`.
 
 | Step | State |
@@ -28,7 +28,7 @@ tracked separately in `ota_bringup.md`.
 | 4 Proxmox on Forge | **Done.** PVE 9.3.1, `192.168.7.2/22`, web UI on `:8006`, no-subscription repo enabled, enterprise repos disabled |
 | 5 `vmbr1` + WoL | **`vmbr1` done** (`bridge-ports none`, IPv6 disabled on it). NIC reports `Wake-on: g`; **waking it from the Hub is untested** |
 | 6 Analysis VM | **Done except the NFS mount** — see below |
-| 7 Windows + Caldera VMs | **Not started.** Neither the Windows Server 2022 eval ISO nor `virtio-win.iso` is on Forge yet |
+| 7 Windows + Caldera VMs | **Caldera VM built 2026-12-10, still on `vmbr0`** — see below. **Windows VM not started**; `SERVER_EVAL_x64FRE_en-us.iso` and `virtio-win.iso` (0.1.302) are in Forge's `local` storage |
 | 8 Golden snapshots + `vzdump` to Hub | Analysis VM snapshotted; no backup storage configured |
 | 9 Evidence-out rehearsal | Not started |
 
@@ -41,6 +41,25 @@ smoke-tested: `adb`, libimobiledevice, `sqlitebrowser`, `hexyl`, MVT
 Autopsy 4.22.1 (snap; launched successfully). This repo is cloned at
 `~/education` using the `~/.ssh/to_github` key. Snapshots:
 `base-install` → `toolchain`.
+
+**Caldera VM as built** (VMID 101, `caldera`, MAC `BC:24:11:4C:51:C3`,
+currently `192.168.4.28` by DHCP on `vmbr0`): Ubuntu Server 24.04.5,
+2 cores (`host`), 4 GB, 40 GB thin disk (root LV extended to the full
+disk), guest agent on, user `dante`. Caldera **5.3.0** in `~/caldera`
+with its own `.venv`, Node 18 and Go 1.22 from apt, started once with
+`--build` (UI built, Atomic Red Team library pulled: 2,072 abilities).
+Runs as `caldera.service` at boot with `GOPROXY=off`, and compiles
+Windows and Linux Sandcat agents from the local Go module cache alone.
+Started **without** `--insecure`, so the logins are the generated ones in
+`~/caldera/conf/local.yml` (users `red` and `blue`), not `red`/`admin`.
+Snapshot: `caldera-installed`.
+
+**Still to do on the Caldera VM, at the move to `vmbr1`:** give it a
+static address (netplan), set `app.contact.http` in `conf/local.yml` to
+that address (it is `http://0.0.0.0:8888` now, which agents can't call
+back to), delete `/etc/sudoers.d/90-build` (temporary passwordless sudo
+used for the build), then re-snapshot. After the move the Proxmox
+console is the only way in.
 
 **Still open on the analysis VM:**
 
@@ -70,11 +89,14 @@ Autopsy 4.22.1 (snap; launched successfully). This repo is cloned at
 
 **Next session, in order:**
 
-1. Upload the Windows Server 2022 eval ISO to Forge's `local` storage and
-   download `virtio-win.iso`
-   (`https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso`).
-   The Ubuntu ISO is already there for the Caldera VM.
-2. Build the Caldera VM (Ubuntu, 2 cores, 4 GB, 40 GB) and the Windows
+1. ~~Upload the Windows Server 2022 eval ISO to Forge's `local` storage
+   and download `virtio-win.iso`.~~ **Done 2026-12-10** — both pulled
+   straight to Forge (`/var/lib/vz/template/iso/`). Windows ISO SHA-256
+   `3e4fa6d8…55255325`, 5,044,094,976 bytes; `virtio-win.iso` is 0.1.302,
+   SHA-256 `303f7ae4…3867949d`. The Ubuntu ISO was already there for the
+   Caldera VM.
+2. ~~Build the Caldera VM (Ubuntu, 2 cores, 4 GB, 40 GB)~~ **done
+   2026-12-10.** Build the Windows
    VM (4 cores, 8 GB, 100 GB; q35 + OVMF, VirtIO SCSI single, ballooning
    off, load `vioscsi\2k22\amd64` during setup, then run
    `virtio-win-guest-tools.exe`).
