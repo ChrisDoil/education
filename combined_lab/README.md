@@ -15,12 +15,13 @@ See `current_hardware.md` for the hardware this plan is built around.
 > current plan restores a two-node split using a low-power mini PC as
 > the hypervisor. Everything below is current.
 
-## Status — resume here (as of 2026-12-10)
+## Status — resume here (as of 2026-12-12)
 
 **Where it stands.** Forge is built and the analysis VM is done through
 its toolchain. Build-checklist steps 4, 5 and most of 6 are complete,
-and the Caldera half of step 7 is built; **the Windows DFIR VM is next.** OTA (step 10) is
-tracked separately in `ota_bringup.md`.
+and the Caldera half of step 7 is built. **The Windows VM is installed
+and snapshotted (`base-install`); the Tier 2 toolchain is next.**
+OTA (step 10) is tracked separately in `ota_bringup.md`.
 
 | Step | State |
 |---|---|
@@ -28,7 +29,7 @@ tracked separately in `ota_bringup.md`.
 | 4 Proxmox on Forge | **Done.** PVE 9.3.1, `192.168.7.2/22`, web UI on `:8006`, no-subscription repo enabled, enterprise repos disabled |
 | 5 `vmbr1` + WoL | **`vmbr1` done** (`bridge-ports none`, IPv6 disabled on it). NIC reports `Wake-on: g`; **waking it from the Hub is untested** |
 | 6 Analysis VM | **Done except the NFS mount** — see below |
-| 7 Windows + Caldera VMs | **Caldera VM built 2026-12-10, still on `vmbr0`** — see below. **Windows VM not started**; `SERVER_EVAL_x64FRE_en-us.iso` and `virtio-win.iso` (0.1.302) are in Forge's `local` storage |
+| 7 Windows + Caldera VMs | **Caldera VM built 2026-12-10, still on `vmbr0`** — see below. **Windows VM installed 2026-12-12 (VMID 102, `DFIR-WIN`, `192.168.4.44`), still on `vmbr0`; no toolchain yet** — see below |
 | 8 Golden snapshots + `vzdump` to Hub | Analysis VM snapshotted; no backup storage configured |
 | 9 Evidence-out rehearsal | Not started |
 
@@ -53,6 +54,65 @@ Windows and Linux Sandcat agents from the local Go module cache alone.
 Started **without** `--insecure`, so the logins are the generated ones in
 `~/caldera/conf/local.yml` (users `red` and `blue`), not `red`/`admin`.
 Snapshot: `caldera-installed`.
+
+**Windows VM as built** (VMID 102, Proxmox name `windows`, Windows
+hostname `DFIR-WIN`, MAC `BC:24:11:1B:13:5B`, `192.168.4.44` by DHCP on
+`vmbr0` for now): Windows Server 2022 **Standard Evaluation (Desktop
+Experience)**, installed 2026-12-12. q35 + OVMF (4 MB EFI disk, Microsoft
+keys pre-enrolled), 4 cores (`host`), 8 GB with ballooning off, 100 GB thin
+`scsi0` on `local-lvm` (VirtIO SCSI single, `iothread`, `discard`, `ssd`),
+VirtIO NIC, `ostype: win11` (Proxmox's label for Server 2022), no TPM.
+`virtio-win-guest-tools` installed (NIC, balloon and serial drivers, QEMU
+guest agent — `qm agent 102 ping` answers). RDP enabled (NLA left on,
+firewall group on). `ide2` (Server ISO) and `ide0` (`virtio-win.iso`) are
+still attached. Snapshot: `base-install` (powered off, no RAM state).
+
+**Install gotchas, for a rebuild:**
+
+- The first attempt landed on **Server Core** (an SConfig text menu at
+  sign-in) because the edition list's plain "Standard Evaluation" entry
+  is Core. Pick the one marked **"(Desktop Experience)"**; Core can't be
+  converted in place, so it was reinstalled.
+- Setup sees no disk until the **`vioscsi\2k22\amd64`** driver is loaded.
+  Delete any leftover partitions and install into the unallocated space.
+- The UEFI "Press any key to boot from CD or DVD" prompt times out in a
+  few seconds. The Windows ISO is the `QM00003` entry (`ide2`);
+  `QM00001` is `virtio-win`.
+- Snapshot **powered off** or without RAM: the analysis VM's RAM-state
+  snapshots are ~24 GB each on the thin pool.
+
+**Windows VM, toolchain progress (on `vmbr0`, while it has internet):**
+
+- **Sysmon — done 2026-12-12.** Sysmon 15.30 (Microsoft-signed, SHA-256
+  `1A5186D2…FAAB551`) with the SwiftOnSecurity `sysmonconfig-export.xml`
+  (SHA-256 `055FEBC6…BC87162`, schema 4.50), service `Sysmon64` running and
+  automatic; events confirmed in `Microsoft-Windows-Sysmon/Operational`
+  (`00-lab-setup` lab 2). Installer files and scripts are in `C:\lab\` on
+  the VM.
+- **Windows Update — in progress.** A cumulative update, two .NET
+  rollups, Defender definitions and MSRT; expect a reboot.
+- **Still to do:** the rest of the Tier 2 toolchain from
+  `forensics/windows/00-lab-setup`, snapshot `toolchain`; then the move to
+  `vmbr1` (static address, isolation test, Sandcat check-in) and the golden
+  snapshot.
+- **Remember for later:** Defender is on and will quarantine Atomic Red
+  Team test content. Decide on lab-only exclusions (or disabling it) before
+  the first emulation, not mid-lab. The guest clock is Pacific time; keep
+  that in mind (or set UTC) before timeline-heavy modules.
+
+**Pushing scripts into a guest without a network path:** from Forge,
+`pvesh create /nodes/$(hostname)/qemu/<vmid>/agent/file-write --file
+'C:\lab\x.ps1' --content "$(cat)" < x.ps1`, then
+`qm guest exec <vmid> -- powershell.exe -ExecutionPolicy Bypass -File
+C:/lab/x.ps1`. Use forward slashes in the `-File` path — the SSH shell eats
+backslashes. This works through the QEMU guest agent, so it keeps working
+after the VM moves to `vmbr1`.
+
+**Thin-pool warning:** with VMID 102 the provisioned thin volumes total
+~779 GiB against a ~349 GiB pool. That is fine while the disks are mostly
+empty, but Forge has `thin_pool_autoextend_threshold` unset, so a full
+pool can corrupt every VM. Check `lvs` / *Node → Disks → LVM-Thin*
+after the toolchain install, and prune snapshots.
 
 **Still to do on the Caldera VM, at the move to `vmbr1`:** give it a
 static address (netplan), set `app.contact.http` in `conf/local.yml` to
@@ -96,10 +156,9 @@ console is the only way in.
    SHA-256 `303f7ae4…3867949d`. The Ubuntu ISO was already there for the
    Caldera VM.
 2. ~~Build the Caldera VM (Ubuntu, 2 cores, 4 GB, 40 GB)~~ **done
-   2026-12-10.** Build the Windows
-   VM (4 cores, 8 GB, 100 GB; q35 + OVMF, VirtIO SCSI single, ballooning
-   off, load `vioscsi\2k22\amd64` during setup, then run
-   `virtio-win-guest-tools.exe`).
+   2026-12-10.** ~~Create the Windows VM shell~~ **done 2026-12-12**
+   (VMID 102, spec above). ~~Install Windows~~ **done 2026-12-12.**
+   **Next: Windows Update and the Tier 2 toolchain.**
 3. Install tooling on both while they are on `vmbr0`, then move both to
    `vmbr1` with static addresses (`vmbr1` has no DHCP), verify isolation,
    check in a Sandcat agent, and take the golden snapshots.
